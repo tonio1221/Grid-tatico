@@ -103,7 +103,7 @@
 <body class="h-[100dvh] w-screen flex flex-col">
 
   <!-- BARRA SUPERIOR COMPACTA E RESPONSIVA -->
-  <header class="h-14 bg-slate-950 border-b border-slate-800 px-2.5 sm:px-3 flex items-center justify-between gap-1.5 z-30 shrink-0 shadow-xl">
+  <header style="height:auto;min-height:3.5rem;flex-wrap:wrap;padding-top:6px;padding-bottom:6px" class="h-14 bg-slate-950 border-b border-slate-800 px-2.5 sm:px-3 flex items-center justify-between gap-1.5 z-30 shrink-0 shadow-xl">
     <!-- Logo & Botão da Gaveta Mobile -->
     <div class="flex items-center gap-2 shrink-0">
       <button id="btn-mobile-drawer" type="button" onclick="toggleMobileDrawer()" title="Abrir Paleta & Tokens"
@@ -135,6 +135,13 @@
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
         <span>Régua</span>
         <kbd class="hidden lg:inline text-[10px] opacity-60 font-mono">[R]</kbd>
+      </button>
+
+      <button type="button" id="tool-room" onclick="setTool('room')" title="Sala: arraste para criar chão e paredes (S)"
+        class="tool-btn px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-width="2"/></svg>
+        <span>Sala</span>
+        <kbd class="hidden lg:inline text-[10px] opacity-60 font-mono">[S]</kbd>
       </button>
 
       <button type="button" id="tool-walls" onclick="setTool('walls')" title="Paredes e Portas nas Bordas (W)"
@@ -352,6 +359,9 @@
           <button type="button" onclick="resetBoardState()" class="text-xs text-red-400 hover:text-red-300 underline py-1">
             Resetar Cena
           </button>
+          <button type="button" id="btn-reset-all" onclick="resetEverything()" class="text-xs text-red-400 hover:text-red-300 underline py-1">
+            Resetar Tudo
+          </button>
         </div>
       </div>
     </aside>
@@ -461,6 +471,12 @@
         class="mob-tool-btn flex-1 min-h-[46px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-400">
         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
         <span>Régua</span>
+      </button>
+
+      <button type="button" id="mob-tool-room" onclick="setTool('room')"
+        class="mob-tool-btn flex-1 min-h-[46px] rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-slate-400">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1" stroke-width="2"/></svg>
+        <span>Sala</span>
       </button>
 
       <button type="button" id="mob-tool-walls" onclick="setTool('walls')"
@@ -966,6 +982,7 @@
       fogBrushMode: 'hide',
       fogBrushSize: 1,        // 1, 3, 5 ou 'rect'
       fogRect: null,
+      roomRect: null,
       viewMode: 'gm',
       selectedEntity: null,
       conditionPopoverOpen: false,
@@ -1780,6 +1797,18 @@
         return;
       }
 
+      if (ui.tool === 'room') {
+        const floor = TERRAIN_TYPES.find(t => t.id === (ui.terrainBrush === 'erase' ? 'stone' : ui.terrainBrush));
+        bar.classList.remove('hidden');
+        bar.innerHTML = `
+          <span class="text-slate-300 px-1">Sala: ${ui.wallBrush === 'half' ? 'mureta' : 'parede de pedra'}, piso ${floor.name.split('/')[0].trim().toLowerCase()}</span>
+          <button type="button" onclick="openMobileDrawer('build')" class="md:hidden min-h-[36px] px-2.5 py-1 rounded-xl bg-amber-600/20 border border-amber-500/50 text-amber-300 font-medium">
+            Trocar
+          </button>
+        `;
+        return;
+      }
+
       // 5. Ferramenta Paredes ou Terreno ativa -> Atalho rápido para trocar pincel no mobile
       if (ui.tool === 'walls' || ui.tool === 'terrain') {
         bar.classList.remove('hidden');
@@ -1878,6 +1907,7 @@
         ui.ruler = null;
         ui.isPainting = false;
         ui.fogRect = null;
+        ui.roomRect = null;
         clearOverlay();
 
         const pts = Array.from(ui.activePointers.values());
@@ -1942,6 +1972,16 @@
           endCell: { x: cellX, y: cellY }
         };
         drawOverlay();
+        return;
+      }
+
+      // Sala: começa o retângulo
+      if (ui.tool === 'room') {
+        if (e.target.closest('button')) return;
+        if (cellX >= 0 && cellX < state.grid.cols && cellY >= 0 && cellY < state.grid.rows) {
+          ui.roomRect = { x0: cellX, y0: cellY, x1: cellX, y1: cellY, pointerId: e.pointerId };
+          drawOverlay();
+        }
         return;
       }
 
@@ -2031,6 +2071,13 @@
       const pt = screenToGridPx(e.clientX, e.clientY);
       const cellX = Math.floor(pt.x / CELL_PX);
       const cellY = Math.floor(pt.y / CELL_PX);
+
+      if (ui.roomRect && e.pointerId === ui.roomRect.pointerId) {
+        ui.roomRect.x1 = Math.max(0, Math.min(state.grid.cols - 1, cellX));
+        ui.roomRect.y1 = Math.max(0, Math.min(state.grid.rows - 1, cellY));
+        drawOverlay();
+        return;
+      }
 
       // Arrastando Token ou Objeto
       if (ui.dragging && e.pointerId === ui.dragging.pointerId) {
@@ -2138,6 +2185,13 @@
         }
       }
 
+      if (ui.roomRect && e.pointerId === ui.roomRect.pointerId) {
+        const rect = ui.roomRect;
+        ui.roomRect = null;
+        clearOverlay();
+        if (e.type !== 'pointercancel') buildRoom(rect);
+      }
+
       if (ui.ruler) {
         ui.ruler = null;
         clearOverlay();
@@ -2222,6 +2276,10 @@
     }
 
     function drawOverlay() {
+      if (ui.roomRect) {
+        overlaySvg.innerHTML = roomPreview(ui.roomRect);
+        return;
+      }
       if (ui.fogRect) {
         const { x0, y0, x1, y1 } = ui.fogRect;
         overlaySvg.innerHTML = `<rect x="${Math.min(x0, x1) * CELL_PX}" y="${Math.min(y0, y1) * CELL_PX}" width="${(Math.abs(x1 - x0) + 1) * CELL_PX}" height="${(Math.abs(y1 - y0) + 1) * CELL_PX}" fill="rgba(245, 158, 11, 0.25)" stroke="#fbbf24" stroke-width="2.5" stroke-dasharray="6 4" />`;
@@ -2326,6 +2384,7 @@
     function setTool(toolName, closeDrawerOnMobile = false) {
       if (ui.viewMode === 'player' && !['select', 'ruler'].includes(toolName)) return;
       ui.tool = toolName;
+      ui.roomRect = null;
       clearOverlay();
 
       // Sincroniza botões Desktop
@@ -2350,7 +2409,7 @@
         activeMobBtn.classList.remove('text-slate-400', 'font-medium');
       }
 
-      if (['walls', 'terrain', 'objects'].includes(toolName)) {
+      if (['room', 'walls', 'terrain', 'objects'].includes(toolName)) {
         switchSidebarTab('build');
       }
 
@@ -2386,7 +2445,7 @@
 
     function selectWallBrush(brush, closeDrawerOnMobile = false) {
       ui.wallBrush = brush;
-      setTool('walls', closeDrawerOnMobile);
+      setTool(ui.tool === 'room' ? 'room' : 'walls', closeDrawerOnMobile);
       document.querySelectorAll('.wall-brush-btn').forEach(btn => {
         btn.classList.remove('border-amber-500', 'bg-slate-900');
         btn.classList.add('border-slate-800', 'bg-slate-900/60');
@@ -2449,7 +2508,7 @@
 
     function selectTerrainBrush(typeId, closeDrawerOnMobile = false) {
       ui.terrainBrush = typeId;
-      setTool('terrain', closeDrawerOnMobile);
+      setTool(ui.tool === 'room' ? 'room' : 'terrain', closeDrawerOnMobile);
       renderPalettes();
     }
 
@@ -2898,7 +2957,7 @@
         showToast('Modo Mestre ativado.');
       }
       const isPlayer = ui.viewMode === 'player';
-      ['walls', 'terrain', 'objects', 'fog'].forEach(t => {
+      ['room', 'walls', 'terrain', 'objects', 'fog'].forEach(t => {
         document.getElementById(`tool-${t}`).style.display = isPlayer ? 'none' : '';
         document.getElementById(`mob-tool-${t}`).style.display = isPlayer ? 'none' : '';
       });
@@ -2980,9 +3039,25 @@
       reader.readAsDataURL(file);
     }
 
-    function resetBoardState() {
+    function askConfirm(message) {
+      return new Promise(resolve => {
+        const box = document.createElement('dialog');
+        box.id = 'confirm-box';
+        box.style.cssText = 'margin:auto;max-width:min(360px,90vw);padding:20px;border-radius:16px;border:1px solid #b45309;background:#0f172a;color:#e2e8f0;font-size:14px';
+        box.innerHTML = `<p></p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+          <button type="button" value="no" autofocus style="min-height:40px;padding:0 16px;border-radius:10px;background:#1e293b">Cancelar</button>
+          <button type="button" value="yes" style="min-height:40px;padding:0 16px;border-radius:10px;background:#b91c1c;color:#fff;font-weight:700">Confirmar</button></div>`;
+        box.querySelectorAll('button').forEach(b => { b.onclick = () => box.close(b.value); });
+        box.querySelector('p').textContent = message;
+        box.addEventListener('close', () => { box.remove(); resolve(box.returnValue === 'yes'); });
+        document.body.appendChild(box);
+        box.showModal();
+      });
+    }
+
+    async function resetBoardState() {
       if (ui.viewMode === 'player') return;
-      if (!confirm('Resetar a cena? O mapa e os tokens atuais serão substituídos pelo exemplo.')) return;
+      if (!await askConfirm('Resetar a cena? O mapa e os tokens atuais serão substituídos pelo exemplo.')) return;
       pushHistorySnapshot();
       state = createDefaultState();
       ui.selectedEntity = null;
@@ -2991,6 +3066,79 @@
       resetCamera();
       closeMobileDrawer();
       showToast('Cenário restaurado!');
+    }
+
+    async function resetEverything() {
+      if (ui.viewMode === 'player') return;
+      if (!await askConfirm('Apagar TUDO? Pisos, paredes, objetos, tokens, névoa e imagem de fundo serão removidos e o mapa fica em branco.')) return;
+      pushHistorySnapshot();
+      const { cols, rows, showCoords } = state.grid;
+      const blank = createDefaultState();
+      state = sanitizeState({ ...blank, grid: { ...blank.grid, cols, rows, showCoords }, terrain: {}, walls: {}, objects: [], tokens: [], fog: [] });
+      ui.selectedEntity = null;
+      ui.conditionPopoverOpen = false;
+      commitState();
+      resetCamera();
+      closeMobileDrawer();
+      showToast('Mapa em branco. Use Desfazer para voltar.');
+    }
+
+    // Ferramenta Sala: chão no retângulo arrastado e paredes em volta.
+    // Onde encosta em chão do mesmo tipo, as salas se juntam; portas já existentes na borda ficam.
+    function planRoom({ x0, y0, x1, y1 }) {
+      const left = Math.min(x0, x1), right = Math.max(x0, x1), top = Math.min(y0, y1), bottom = Math.max(y0, y1);
+      const floor = ui.terrainBrush === 'erase' ? 'stone' : ui.terrainBrush;
+      const wall = ui.wallBrush === 'half' ? 'half' : 'stone';
+      const cells = [], add = [], remove = [];
+      // Retângulo todo sobre chão já existente = sala interna: só ergue paredes, sem apagar nem juntar.
+      let inside = true;
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) inside = inside && !!state.terrain[`${x},${y}`];
+      }
+      const isDoor = key => ['door', 'secret'].includes(state.walls[key]?.type);
+      const border = (key, outX, outY) => {
+        if (isDoor(key) || (inside && state.walls[key])) return;
+        if (!inside && state.terrain[`${outX},${outY}`] === floor) remove.push(key);
+        else add.push(key);
+      };
+      for (let y = top; y <= bottom; y++) {
+        for (let x = left; x <= right; x++) {
+          cells.push(`${x},${y}`);
+          if (!inside && x > left) remove.push(`v:${x},${y}`);
+          if (!inside && y > top) remove.push(`h:${x},${y}`);
+        }
+        border(`v:${left},${y}`, left - 1, y);
+        border(`v:${right + 1},${y}`, right + 1, y);
+      }
+      for (let x = left; x <= right; x++) {
+        border(`h:${x},${top}`, x, top - 1);
+        border(`h:${x},${bottom + 1}`, x, bottom + 1);
+      }
+      return { left, top, cols: right - left + 1, rows: bottom - top + 1, floor, wall, cells, add, remove };
+    }
+
+    function buildRoom(rect) {
+      const room = planRoom(rect);
+      pushHistorySnapshot();
+      room.cells.forEach(c => { state.terrain[c] = room.floor; });
+      room.remove.forEach(k => { delete state.walls[k]; });
+      room.add.forEach(k => { state.walls[k] = { type: room.wall, open: false }; });
+      commitState();
+    }
+
+    function roomPreview(rect) {
+      const room = planRoom(rect);
+      const color = TERRAIN_TYPES.find(t => t.id === room.floor).previewBg;
+      const x = room.left * CELL_PX, y = room.top * CELL_PX, w = room.cols * CELL_PX, h = room.rows * CELL_PX;
+      const lines = room.add.map(key => {
+        const [orient, at] = key.split(':');
+        const [cx, cy] = at.split(',').map(Number);
+        return `<line x1="${cx * CELL_PX}" y1="${cy * CELL_PX}" x2="${(cx + (orient === 'h')) * CELL_PX}" y2="${(cy + (orient === 'v')) * CELL_PX}" stroke="${room.wall === 'half' ? '#fbbf24' : '#e2e8f0'}" stroke-width="6" stroke-linecap="round" ${room.wall === 'half' ? 'stroke-dasharray="8 7"' : ''} />`;
+      }).join('');
+      const label = `${room.cols} × ${room.rows} (${room.cols * state.grid.feetPerSquare} × ${room.rows * state.grid.feetPerSquare} pés)`;
+      return `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" opacity="0.8" />${lines}
+        <rect x="${x + w / 2 - 70}" y="${y + h / 2 - 12}" width="140" height="24" rx="6" fill="#020617" opacity="0.9" />
+        <text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" fill="#fef3c7" font-size="11" font-weight="bold">${label}</text>`;
     }
 
     function changeZoom(delta) {
@@ -3133,6 +3281,7 @@
      * ============================================================================
      */
     window.addEventListener('keydown', (e) => {
+      if (document.getElementById('confirm-box')) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -3156,12 +3305,15 @@
       const key = e.key.toLowerCase();
       if (key === 'v') setTool('select');
       else if (key === 'r') setTool('ruler');
+      else if (key === 's') setTool('room');
       else if (key === 'w') setTool('walls');
       else if (key === 't') setTool('terrain');
       else if (key === 'o') setTool('objects');
       else if (key === 'f') setTool('fog');
       else if (key === 'c') toggleConditionPopover();
       else if (e.key === 'Escape') {
+        ui.roomRect = null;
+        clearOverlay();
         closeConditionPopover();
         closeMobileDrawer();
       } else if (key === 'e') {
